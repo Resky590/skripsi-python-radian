@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Analisis PT Radian</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        :root { --sidebar-bg: #2c3e50; --primary-color: #3498db; }
+        html { scroll-behavior: smooth; }
+        body { background: #f4f7f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        
+        .sidebar { width: 250px; height: 100vh; background: var(--sidebar-bg); position: fixed; color: white; transition: all 0.3s; z-index: 1000; }
+        .sidebar .brand { padding: 20px; text-align: center; border-bottom: 1px solid #3e4f5f; }
+        .sidebar a { padding: 15px 25px; color: #bdc3c7; text-decoration: none; display: block; transition: 0.2s; }
+        .sidebar a:hover { background: #34495e; color: white; border-left: 4px solid var(--primary-color); }
+        .sidebar a.active { background: #34495e; color: white; border-left: 4px solid var(--primary-color); }
+        
+        .main-content { margin-left: 250px; padding: 30px; min-height: 100vh; }
+        .top-nav { background: white; padding: 15px 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 30px; border: 1px solid #eef2f3; }
+        
+        .card-custom { background: white; border-radius: 15px; border: none; box-shadow: 0 4px 15px rgba(0,0,0,0.05); padding: 25px; margin-bottom: 30px; }
+        .table-section { background: white; border-radius: 15px; padding: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); scroll-margin-top: 30px; }
+        
+        .badge-tinggi { background-color: #198754; color: white; }
+        .badge-sedang { background-color: #ffc107; color: #000; }
+        .badge-rendah { background-color: #dc3545; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div class="brand">
+        <h4 class="fw-bold m-0">PT RADIAN</h4>
+        <small class="text-muted">Sistem Analisis</small>
+    </div>
+    <div class="mt-4">
+        <a href="/"><i class="bi bi-house-door me-2"></i> Dashboard</a>
+        <a href="#" data-bs-toggle="modal" data-bs-target="#addModal"><i class="bi bi-plus-circle me-2"></i> Tambah Manual</a>
+        <a href="#" data-bs-toggle="modal" data-bs-target="#importModal"><i class="bi bi-file-earmark-arrow-up me-2"></i> Import Excel</a>
+        <a href="#hasil-analisa"><i class="bi bi-table me-2"></i> Hasil Analisa</a>
+        <div class="border-top border-secondary my-3"></div>
+        <a href="/logout" class="text-danger" onclick="return confirm('Data akan dibersihkan saat logout. Lanjut?')"><i class="bi bi-box-arrow-right me-2"></i> Logout</a>
+    </div>
+</div>
+
+<div class="main-content">
+    
+    <div class="top-nav d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="fw-bold m-0">Selamat Datang, {{ session['username'] }}!</h5>
+            <small class="text-muted">Monitoring data penjualan produk secara real-time</small>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="card-custom">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h6 class="fw-bold text-dark m-0">Visualisasi Clustering Penjualan</h6>
+        </div>
+        <div style="height: 350px;">
+            <canvas id="chartProduk"></canvas>
+        </div>
+    </div>
+
+    <div id="hasil-analisa" class="table-section border">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h5 class="fw-bold m-0">Rincian Hasil Analisa Produk</h5>
+            <a href="/download" class="btn btn-success">
+                <i class="bi bi-file-earmark-excel me-1"></i> Download Report (Excel)
+            </a>
+        </div>
+        
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Nama Mitra</th>
+                        <th>Nama Produk</th>
+                        <th>Harga Asli</th> <th>Diskon</th>     <th class="text-center">Qty Terjual</th>
+                        <th>Total (Nett)</th>
+                        <th class="text-center">Status Cluster</th>
+                        <th class="text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in produk %}
+                    <tr>
+                        <td class="fw-semibold">{{ p.nama_mitra }}</td>
+                        <td>{{ p.nama_produk }}</td>
+                        <td>Rp {{ "{:,.0f}".format(p.harga_asli or 0) }}</td> <td class="text-danger">-Rp {{ "{:,.0f}".format(p.diskon or 0) }}</td> <td class="text-center">{{ p.stok_terjual }}</td>
+                        <td class="fw-bold">Rp {{ "{:,.0f}".format(p.total_penjualan_rp) }}</td>
+                        <td class="text-center">
+                            <span class="badge py-2 px-3 badge-{{ p.status|lower }}">{{ p.status }}</span>
+                        </td>
+                        <td class="text-center">
+                            <a href="{{ url_for('edit_data', id=p.id) }}" class="btn btn-sm btn-outline-warning me-1">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            <a href="{{ url_for('delete_data', id=p.id) }}" class="btn btn-sm btn-outline-danger"
+                               onclick="return confirm('Apakah Anda yakin ingin menghapus data ini?')">
+                                <i class="bi bi-trash"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+const ctx = document.getElementById('chartProduk').getContext('2d');
+const labelProduk = [{% for p in produk %}"{{ p.nama_produk }}",{% endfor %}];
+const dataStok = [{% for p in produk %}{{ p.stok_terjual }},{% endfor %}];
+const warnaBar = [{% for p in produk %}
+    "{{ '#198754' if p.status == 'TINGGI' else '#ffc107' if p.status == 'SEDANG' else '#dc3545' }}",
+{% endfor %}];
+
+new Chart(ctx, {
+    type: 'bar',
+    data: {
+        labels: labelProduk,
+        datasets: [{
+            label: 'Jumlah Stok Terjual',
+            data: dataStok,
+            backgroundColor: warnaBar,
+            borderRadius: 6
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { display: false }
+        }
+    }
+});
+</script>
+
+<div class="modal fade" id="addModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form action="{{ url_for('add_data') }}" method="POST">
+        <div class="modal-header">
+          <h5 class="modal-title">Tambah Data Manual</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="text" name="nama_mitra" class="form-control mb-2" placeholder="Nama Mitra (Contoh: Guardian)" required>
+          <input type="text" name="nama_produk" class="form-control mb-2" placeholder="Nama Produk" required>
+          <input type="number" name="harga_asli" class="form-control mb-2" placeholder="Harga Satuan" required>
+          <input type="number" name="diskon" class="form-control mb-2" placeholder="Total Diskon" required>
+          <input type="number" name="stok_terjual" class="form-control mb-2" placeholder="Qty Terjual" required>
+          <input type="number" name="total_penjualan_rp" class="form-control mb-2" placeholder="Total Setelah Diskon (Nett)" required>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="importModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form action="{{ url_for('upload_file') }}" method="POST" enctype="multipart/form-data">
+        <div class="modal-header">
+          <h5 class="modal-title">Import Excel</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted">Pastikan kolom Excel: <b>nama barang, harga, qty, diskon, total</b></p>
+          <input type="file" name="file" class="form-control" required>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-success">Upload</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+</body>
+</html>
